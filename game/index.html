@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Deep — a maze of keys, wardens and one way out</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #060913; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1200px 700px at 30% 20%, #1b2745 0%, #0b1020 55%, #060913 100%);
+    color: #e8ecf7; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 12px;
+  }
+  #wrap { display: flex; gap: 16px; align-items: stretch; }
+  #stage { position: relative; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(140,170,255,.18); }
+  canvas#maze { display: block; background: #10182e; }
+  #side { width: 248px; display: flex; flex-direction: column; gap: 9px; }
+  .card { background: rgba(20,28,52,.82); border: 1px solid rgba(140,170,255,.22);
+    border-radius: 14px; padding: 11px 14px; box-shadow: 0 10px 28px rgba(0,0,0,.4); }
+  h1 { font-size: 26px; letter-spacing: .5px; color: #ffd98a; }
+  h1 span { color: #8fd8ff; }
+  .tag { font-size: 12.5px; color: #a9b6d8; margin-top: 3px; line-height: 1.45; }
+  #hud { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+  .stat label { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fa1c9; }
+  .stat b { font-size: 21px; font-variant-numeric: tabular-nums; color: #fff; }
+  .stat b.gold { color: #ffd98a; } .stat b.cyan { color: #8fd8ff; }
+  #mapTitle { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fa1c9; margin-bottom: 8px; }
+  canvas#minimap { display: block; width: 100%; border-radius: 8px; background: #0a0f20; }
+  #legend { font-size: 12px; color: #a9b6d8; line-height: 1.55; font-size: 11.5px; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .btns { display: flex; gap: 8px; }
+  button { flex: 1; cursor: pointer; border: 1px solid rgba(140,170,255,.35); background: #22315c;
+    color: #e8ecf7; font: inherit; font-size: 13.5px; font-weight: 600; padding: 9px 6px; border-radius: 9px; }
+  button:hover { background: #2c3f74; }
+  button.primary { background: linear-gradient(180deg,#f2b64f,#dd9430); color: #2a1a02; border-color: #ffcf87; }
+  button.primary:hover { background: linear-gradient(180deg,#ffc466,#eaa33c); }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; padding: 40px; gap: 14px;
+    background: radial-gradient(600px 420px at 50% 42%, rgba(16,24,48,.72), rgba(6,9,19,.9)); }
+  .overlay.hidden { display: none; }
+  .overlay h2 { font-size: 52px; letter-spacing: 1px; color: #ffd98a; text-shadow: 0 4px 30px rgba(242,182,79,.35); }
+  .overlay h2 span { color: #8fd8ff; }
+  .overlay p { max-width: 560px; color: #c3cdea; font-size: 16px; line-height: 1.6; }
+  .overlay .keys { font-size: 14px; color: #93a5cf; line-height: 1.9; }
+  .overlay .keys b { color: #fff; background: #22315c; border: 1px solid rgba(140,170,255,.4);
+    border-radius: 6px; padding: 1px 8px; font-weight: 600; }
+  .overlay button { flex: none; padding: 13px 38px; font-size: 17px; border-radius: 11px; }
+  #stars { font-size: 46px; letter-spacing: 8px; color: #ffd98a; text-shadow: 0 0 24px rgba(242,182,79,.6); }
+  #stars .off { color: #3a4670; text-shadow: none; }
+  #winStats { font-size: 18px; color: #e8ecf7; line-height: 1.8; font-variant-numeric: tabular-nums; }
+  #toast { position: absolute; left: 50%; top: 18px; transform: translateX(-50%);
+    background: rgba(10,15,32,.88); border: 1px solid rgba(255,217,138,.55); color: #ffe3ab;
+    padding: 8px 18px; border-radius: 999px; font-size: 14.5px; font-weight: 600; opacity: 0;
+    transition: opacity .25s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="maze" width="880" height="600"></canvas>
+    <div id="toast"></div>
+    <div class="overlay" id="startScreen">
+      <h2>LANTERN <span>DEEP</span></h2>
+      <p>Four drowned halls, one lantern, one way out of each. Grab the brass keys to
+         unlock the barred doors, pocket gems if you dare the detour, and stay clear of
+         the Wardens — a touch sends you back to the entrance, ten seconds poorer.</p>
+      <div class="keys">
+        <b>W A S D</b> / <b>← ↑ ↓ →</b> walk &nbsp;·&nbsp; <b>Click</b> a corridor to pathfind there<br>
+        <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart hall &nbsp;·&nbsp; <b>M</b> mute
+      </div>
+      <button class="primary" id="startBtn">Light the lantern</button>
+    </div>
+    <div class="overlay hidden" id="winScreen">
+      <h2 id="winTitle">HALL CLEARED</h2>
+      <div id="stars">★★★</div>
+      <div id="winStats"></div>
+      <button class="primary" id="nextBtn">Descend deeper</button>
+    </div>
+    <div class="overlay hidden" id="pauseScreen">
+      <h2>PAUSED</h2>
+      <p>The lantern waits. The Wardens, politely, wait too.</p>
+      <button class="primary" id="resumeBtn">Keep walking</button>
+    </div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <h1>LANTERN <span>DEEP</span></h1>
+      <div class="tag" id="levelName">Hall I — The Shallows</div>
+    </div>
+    <div class="card" id="hud">
+      <div class="stat"><label>Time</label><b id="hudTime">0:00.0</b></div>
+      <div class="stat"><label>Steps</label><b id="hudSteps">0</b></div>
+      <div class="stat"><label>Hall</label><b id="hudLevel">1 / 4</b></div>
+      <div class="stat"><label>Score</label><b class="gold" id="hudScore">0</b></div>
+      <div class="stat"><label>Brass keys</label><b class="gold" id="hudKeys">🗝 0</b></div>
+      <div class="stat"><label>Gems</label><b class="cyan" id="hudGems">◆ 0</b></div>
+    </div>
+    <div class="card">
+      <div id="mapTitle">Chart — fills as you explore</div>
+      <canvas id="minimap" width="216" height="138"></canvas>
+    </div>
+    <div class="card" id="legend">
+      <i style="background:#ffd98a"></i>You, with the lantern<br>
+      <i style="background:#57e6a9"></i>Exit gate — reach it<br>
+      <i style="background:#f2b64f"></i>Brass key / barred door<br>
+      <i style="background:#8fd8ff"></i>Gem — worth the detour<br>
+      <i style="background:#c792ff"></i>Warden — do not touch
+    </div>
+    <div class="btns">
+      <button id="pauseBtn">Pause</button>
+      <button id="restartBtn">Restart</button>
+      <button id="muteBtn">Sound on</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
